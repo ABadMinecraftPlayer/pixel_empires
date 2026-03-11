@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+.gemini/
+brain/
+implementation_plan.md.resolved
+game_design_document.md.resolved
+task.md.resolved
+walkthrough.md.resolved

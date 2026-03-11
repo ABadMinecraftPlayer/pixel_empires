@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Empires | Grand Strategy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Press+Start+2P&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <div id="game-container">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Loading Screen -->
+        <div id="loading-overlay" class="ui-layer hidden">
+            <div class="loading-content glass">
+                <h2 class="pixel-text">CONSTRUCTING WORLD...</h2>
+                <div class="progress-container">
+                    <div id="progress-bar" class="progress-fill"></div>
+                </div>
+                <p id="loading-status" class="pixel-text" style="font-size: 0.6rem; color: var(--primary);">Phase 1:
+                    Geological Sculpting</p>
+            </div>
+        </div>
+
+        <!-- Title Screen UI -->
+        <div id="title-screen" class="ui-layer">
+            <div class="title-content">
+                <h1 class="game-title">PIXEL<br>EMPIRES</h1>
+                <div class="menu-buttons" id="main-menu">
+                    <button id="btn-new-game-menu" class="pixel-btn">NEW CONQUEST</button>
+                    <button id="btn-continue" class="pixel-btn">LOAD</button>
+                    <button id="btn-settings" class="pixel-btn">SETTINGS</button>
+                </div>
+
+                <!-- World Generator -->
+                <div class="menu-buttons hidden glass" id="settings-menu" style="padding: 2rem; margin-top: 2rem;">
+                    <h2 class="window-title" style="margin-bottom: 2rem;">WORLD CORE</h2>
+                    <div class="setting-item">
+                        <label>Dimensions</label>
+                        <select id="map-size" class="pixel-select"
+                            style="background: rgba(0,0,0,0.5); color: #fff; border: 1px solid #fff; padding: 5px;">
+                            <option value="1000" selected>1000x1000</option>
+                            <option value="2000">2000x2000</option>
+                            <option value="4000">4000x4000</option>
+                        </select>
+                    </div>
+                    <div class="setting-item">
+                        <label>Complexity: <span id="scale-val">40</span></label>
+                        <input type="range" id="noise-scale" min="10" max="100" value="40" style="width: 200px;">
+                    </div>
+                    <div class="setting-item">
+                        <label>Avg Temperature: <span id="temp-val">10°C</span></label>
+                        <input type="range" id="global-temp" min="0" max="100" value="40" style="width: 200px;">
+                    </div>
+                    <button id="btn-new-game" class="pixel-btn"
+                        style="margin-top: 1rem; color: var(--primary);">INITIALIZE</button>
+                    <button id="btn-back-settings" class="pixel-btn"
+                        style="font-size: 0.6rem; padding: 0.5rem;">CANCEL</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- In-Game UI -->
+        <div id="in-game-ui" class="ui-layer hidden">
+            <div class="top-bar">
+                <div class="empire-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Temporal cycle</span>
+                        <span id="stat-year" class="stat-value">1000</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Imperial Credits</span>
+                        <span id="stat-gold" class="stat-value">500</span>
+                    </div>
+                </div>
+
+                <div class="map-modes glass">
+                    <button class="mode-btn active" data-mode="political">POLITICAL</button>
+                    <button class="mode-btn" data-mode="resource">RESOURCES</button>
+                    <button class="mode-btn" data-mode="military">MILITARY</button>
+                </div>
+
+                <button id="btn-menu" class="pixel-btn" style="font-size: 0.6rem; padding: 0.5rem 1rem;">SYS
+                    MENU</button>
+            </div>
+
+            <!-- Nation Interaction Overlay -->
+            <div id="nation-overlay" class="overlay-container hidden">
+                <div class="window glass">
+                    <div class="window-header">
+                        <div style="display: flex; align-items: center; gap: 1rem;">
+                            <div class="nation-flag" id="ui-nation-color"
+                                style="width: 40px; height: 40px; border: 2px solid #fff;"></div>
+                            <h2 id="ui-nation-name" class="window-title">EMPIRE DATA</h2>
+                        </div>
+                        <button id="btn-close-overlay" class="close-btn">×</button>
+                    </div>
+                    <div class="window-content">
+                        <div class="stat-grid">
+                            <div class="leader-section">
+                                <div class="leader-portrait"></div>
+                                <p style="font-size: 0.8rem; color: var(--text-muted);">COMMANDER</p>
+                                <p id="ui-leader-name" style="font-family: var(--font-pixel); font-size: 1rem;">Tiberius
+                                </p>
+                            </div>
+                            <div class="info-side">
+                                <div class="stat-grid" style="grid-template-columns: 1fr 1fr; gap: 1rem;">
+                                    <div class="stat-card">
+                                        <span class="label">Territory</span>
+                                        <span id="ui-territory" class="value">0 km²</span>
+                                    </div>
+                                    <div class="stat-card">
+                                        <span class="label">Stability</span>
+                                        <span id="ui-stability" class="value">100%</span>
+                                    </div>
+                                </div>
+                                <div class="zoning-section" style="margin-top: 1.5rem;">
+                                    <h3 style="font-size: 0.8rem; margin-bottom: 0.5rem;">RCI ZONING ALLOCATION</h3>
+                                    <div class="setting-item" style="margin-bottom: 0.5rem;">
+                                        <label style="font-size: 0.7rem;">Residential: <span
+                                                id="r-val">33%</span></label>
+                                        <input type="range" id="zone-r" min="0" max="100" value="33"
+                                            style="width: 100%;">
+                                    </div>
+                                    <div class="setting-item" style="margin-bottom: 0.5rem;">
+                                        <label style="font-size: 0.7rem;">Commercial: <span
+                                                id="c-val">33%</span></label>
+                                        <input type="range" id="zone-c" min="0" max="100" value="33"
+                                            style="width: 100%;">
+                                    </div>
+                                    <div class="setting-item" style="margin-bottom: 0.5rem;">
+                                        <label style="font-size: 0.7rem;">Industrial: <span
+                                                id="i-val">34%</span></label>
+                                        <input type="range" id="zone-i" min="0" max="100" value="34"
+                                            style="width: 100%;">
+                                    </div>
+                                </div>
+                                <div class="diplomacy-section" style="margin-top: 1rem;">
+                                    <h3>RELATIONS</h3>
+                                    <div style="display: flex; gap: 2rem; margin-bottom: 0.5rem;">
+                                        <span style="font-size: 0.8rem;">TRUST: <span id="ui-trust"
+                                                style="color:var(--primary);">0</span></span>
+                                        <span style="font-size: 0.8rem;">FEAR: <span id="ui-fear"
+                                                style="color:#ff5252;">0</span></span>
+                                    </div>
+                                    <div class="action-bar">
+                                        <button class="pixel-btn" id="btn-recruit"
+                                            style="font-size: 0.6rem; border-color: var(--accent); color: var(--accent);">RECRUIT
+                                            LEGION</button>
+                                        <button class="pixel-btn" id="btn-build"
+                                            style="font-size: 0.6rem; border-color: #4CAF50; color: #4CAF50;">ESTABLISH
+                                            DISTRICT</button>
+                                        <button class="pixel-btn" id="btn-declare-war"
+                                            style="font-size: 0.6rem; border-color: #ff5252; color: #ff5252;">TERMINATE
+                                            RELATIONS</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="noise.js"></script>
+    <script src="mapGenerator.js"></script>
+    <script src="renderer.js"></script>
+    <script src="empires.js"></script>
+    <script src="main.js"></script>
+</body>
+
+</html>
