@@ -72,54 +72,60 @@ const Renderer = {
     },
 
     drawAdaptiveMap: function () {
-        // Level of Detail Calculation
         let step = 1;
-        let dataSource = MapGenerator.mapData;
-        let dWidth = MapGenerator.width;
-        let dHeight = MapGenerator.height;
+        let data = MapGenerator.mapData;
+        let w = MapGenerator.width;
+        let h = MapGenerator.height;
 
-        if (this.camera.zoom < 0.15) {
-            step = 8; // Combine 8x8 pixels
-            // For now we just use the original data but step through it faster
-            // to simulate neighbor combination without complex multi-res buffers
-        } else if (this.camera.zoom < 0.4) {
-            step = 4; // Combine 4x4
-        } else if (this.camera.zoom < 0.8) {
-            step = 2; // Combine 2x2
+        // Adaptive Selection (LOD)
+        if (this.camera.zoom < 0.25 && MapGenerator.lod2) {
+            step = 4;
+            data = MapGenerator.lod2;
+            w = Math.floor(MapGenerator.width / 4);
+            h = Math.floor(MapGenerator.height / 4);
+        } else if (this.camera.zoom < 0.5 && MapGenerator.lod1) {
+            step = 2;
+            data = MapGenerator.lod1;
+            w = Math.floor(MapGenerator.width / 2);
+            h = Math.floor(MapGenerator.height / 2);
         }
 
         const visibleW = this.canvas.width / this.camera.zoom;
         const visibleH = this.canvas.height / this.camera.zoom;
+        const startX = Math.floor((this.camera.x / step) - (visibleW / 2) / step);
+        const startY = Math.floor((this.camera.y / step) - (visibleH / 2) / step);
+        const numX = Math.ceil(visibleW / step) + 2;
+        const numY = Math.ceil(visibleH / step) + 2;
 
-        const startX = Math.floor((this.camera.x - visibleW / 2) / step) * step;
-        const startY = Math.floor((this.camera.y - visibleH / 2) / step) * step;
-        const endX = startX + visibleW + step * 2;
-        const endY = startY + visibleH + step * 2;
+        for (let y = startY; y < startY + numY; y++) {
+            for (let x = startX; x < startX + numX; x++) {
+                const wx = ((x % w) + w) % w;
+                const wy = ((y % h) + h) % h;
+                const idx = wy * w + wx;
 
-        for (let y = startY; y < endY; y += step) {
-            for (let x = startX; x < endX; x += step) {
-                const wx = ((x % MapGenerator.width) + MapGenerator.width) % MapGenerator.width;
-                const wy = ((y % MapGenerator.height) + MapGenerator.height) % MapGenerator.height;
-                const idx = Math.floor(wy) * MapGenerator.width + Math.floor(wx);
+                let color = this.BiomeColors[data[idx]];
 
-                let color = this.BiomeColors[MapGenerator.mapData[idx]];
-
-                if (this.mapMode === 'resource') {
-                    const res = MapGenerator.resourceData[idx];
-                    if (res > 0) color = this.ResourceColors[res];
-                } else if (this.mapMode === 'military') {
-                    const nationId = Empires.territoryMap[idx];
-                    if (nationId > 0) color = Empires.nations[nationId - 1].color;
+                // Overlays only on full resolution for clarity
+                if (step === 1) {
+                    if (this.mapMode === 'resource') {
+                        const res = MapGenerator.resourceData[idx];
+                        if (res > 0) color = this.ResourceColors[res];
+                    } else if (this.mapMode === 'military') {
+                        const nationId = Empires.territoryMap[idx];
+                        if (nationId > 0) color = Empires.nations[nationId - 1].color;
+                    }
                 }
 
                 this.ctx.fillStyle = color;
-                this.ctx.fillRect(x, y, step, step);
+                this.ctx.fillRect(x * step, y * step, step, step);
             }
         }
 
         // Draw borders only when zoomed in
         if (this.camera.zoom > 0.6) {
-            this.drawBorders(startX, startY, endX, endY);
+            const worldStartX = Math.floor(this.camera.x - visibleW / 2);
+            const worldStartY = Math.floor(this.camera.y - visibleH / 2);
+            this.drawBorders(worldStartX, worldStartY, worldStartX + visibleW + 2, worldStartY + visibleH + 2);
         }
     },
 
