@@ -1,12 +1,19 @@
 const Renderer = {
     canvas: null,
     ctx: null,
+    // Triple-buffered LOD canvases
+    lodCanvases: {
+        x1: null, // Full res
+        x2: null, // 1/2 res
+        x4: null  // 1/4 res
+    },
+    needsCacheUpdate: true,
     mapMode: 'political',
     camera: {
         x: 500,
         y: 500,
         zoom: 1.0,
-        minZoom: 0.1,
+        minZoom: 0.05, // Allow zooming out further for grand strategy
         maxZoom: 15.0
     },
 
@@ -36,6 +43,12 @@ const Renderer = {
     init: function () {
         this.canvas = document.getElementById('game-canvas');
         this.ctx = this.canvas.getContext('2d', { alpha: false });
+
+        // Initialize offscreen buffers
+        this.lodCanvases.x1 = document.createElement('canvas');
+        this.lodCanvases.x2 = document.createElement('canvas');
+        this.lodCanvases.x4 = document.createElement('canvas');
+
         this.handleResize();
         window.addEventListener('resize', () => this.handleResize());
     },
@@ -47,6 +60,59 @@ const Renderer = {
 
     setMapMode: function (mode) {
         this.mapMode = mode;
+        this.needsCacheUpdate = true;
+    },
+
+    updateCache: function () {
+        if (!MapGenerator.mapData) return;
+
+        console.log("Updating Renderer LOD Canvases...");
+
+        // Update x1 (Full)
+        this.renderToBuffer(this.lodCanvases.x1, MapGenerator.mapData, MapGenerator.width, MapGenerator.height);
+        // Update x2 (1/2 Res)
+        this.renderToBuffer(this.lodCanvases.x2, MapGenerator.lod1, MapGenerator.width / 2, MapGenerator.height / 2);
+        // Update x4 (1/4 Res)
+        this.renderToBuffer(this.lodCanvases.x4, MapGenerator.lod2, MapGenerator.width / 4, MapGenerator.height / 4);
+
+        this.needsCacheUpdate = false;
+        console.log("Renderer Triple-Buffer Cache Ready.");
+    },
+
+    renderToBuffer: function (canvas, data, w, h) {
+        if (!data) return;
+
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const imgData = ctx.createImageData(w, h);
+        const pixels = imgData.data;
+
+        for (let i = 0; i < data.length; i++) {
+            let colorHex = this.BiomeColors[data[i]];
+
+            // Resource Overlay only on LOD1 (x1) for performance and clarity
+            if (canvas === this.lodCanvases.x1) {
+                if (this.mapMode === 'resource') {
+                    const res = MapGenerator.resourceData[i];
+                    if (res > 0) colorHex = this.ResourceColors[res];
+                } else if (this.mapMode === 'military') {
+                    const nationId = Empires.territoryMap[i];
+                    if (nationId > 0) colorHex = Empires.nations[nationId - 1].color;
+                }
+            }
+
+            const r = parseInt(colorHex.slice(1, 3), 16);
+            const g = parseInt(colorHex.slice(3, 5), 16);
+            const b = parseInt(colorHex.slice(5, 7), 16);
+
+            const idx = i * 4;
+            pixels[idx] = r;
+            pixels[idx + 1] = g;
+            pixels[idx + 2] = b;
+            pixels[idx + 3] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
     },
 
     screenToWorld: function (sx, sy) {
@@ -56,8 +122,10 @@ const Renderer = {
     },
 
     draw: function () {
-        // Clear background
-        this.ctx.fillStyle = '#0a0c10';
+        if (this.needsCacheUpdate) this.updateCache();
+
+        // Background
+        this.ctx.fillStyle = '#050a10';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
         this.ctx.save();
@@ -65,74 +133,55 @@ const Renderer = {
         this.ctx.scale(this.camera.zoom, this.camera.zoom);
         this.ctx.translate(-this.camera.x, -this.camera.y);
 
-        this.drawAdaptiveMap();
+        this.drawTiledMap();
         this.drawEntities();
 
         this.ctx.restore();
     },
 
-    drawAdaptiveMap: function () {
-        let step = 1;
-        let data = MapGenerator.mapData;
-        let w = MapGenerator.width;
-        let h = MapGenerator.height;
+    drawTiledMap: function () {
+        // Choose best LOD canvas based on zoom
+        let activeBuffer = this.lodCanvases.x1;
+        let scale = 1;
 
-        // Adaptive Selection (LOD)
-        if (this.camera.zoom < 0.25 && MapGenerator.lod2) {
-            step = 4;
-            data = MapGenerator.lod2;
-            w = Math.floor(MapGenerator.width / 4);
-            h = Math.floor(MapGenerator.height / 4);
-        } else if (this.camera.zoom < 0.5 && MapGenerator.lod1) {
-            step = 2;
-            data = MapGenerator.lod1;
-            w = Math.floor(MapGenerator.width / 2);
-            h = Math.floor(MapGenerator.height / 2);
+        if (this.camera.zoom < 0.25) {
+            activeBuffer = this.lodCanvases.x4;
+            scale = 4;
+        } else if (this.camera.zoom < 0.5) {
+            activeBuffer = this.lodCanvases.x2;
+            scale = 2;
         }
 
-        const visibleW = this.canvas.width / this.camera.zoom;
-        const visibleH = this.canvas.height / this.camera.zoom;
-        const startX = Math.floor((this.camera.x / step) - (visibleW / 2) / step);
-        const startY = Math.floor((this.camera.y / step) - (visibleH / 2) / step);
-        const numX = Math.ceil(visibleW / step) + 2;
-        const numY = Math.ceil(visibleH / step) + 2;
+        // Draw 3x3 grid for seamless wrapping
+        const w = MapGenerator.width;
+        const h = MapGenerator.height;
 
-        for (let y = startY; y < startY + numY; y++) {
-            for (let x = startX; x < startX + numX; x++) {
-                const wx = ((x % w) + w) % w;
-                const wy = ((y % h) + h) % h;
-                const idx = wy * w + wx;
-
-                let color = this.BiomeColors[data[idx]];
-
-                // Overlays only on full resolution for clarity
-                if (step === 1) {
-                    if (this.mapMode === 'resource') {
-                        const res = MapGenerator.resourceData[idx];
-                        if (res > 0) color = this.ResourceColors[res];
-                    } else if (this.mapMode === 'military') {
-                        const nationId = Empires.territoryMap[idx];
-                        if (nationId > 0) color = Empires.nations[nationId - 1].color;
-                    }
-                }
-
-                this.ctx.fillStyle = color;
-                this.ctx.fillRect(x * step, y * step, step, step);
+        // Use drawImage which is heavily hardware accelerated
+        // Since we are translated to world coords, we just draw at multiple origins
+        for (let ox = -1; ox <= 1; ox++) {
+            for (let oy = -1; oy <= 1; oy++) {
+                this.ctx.drawImage(activeBuffer, ox * w, oy * h, w, h);
             }
         }
 
-        // Draw borders only when zoomed in
+        // Draw borders only when zoomed in (direct to main canvas)
         if (this.camera.zoom > 0.6) {
-            const worldStartX = Math.floor(this.camera.x - visibleW / 2);
-            const worldStartY = Math.floor(this.camera.y - visibleH / 2);
-            this.drawBorders(worldStartX, worldStartY, worldStartX + visibleW + 2, worldStartY + visibleH + 2);
+            this.drawBorders();
         }
     },
 
-    drawBorders: function (sX, sY, eX, eY) {
+    drawBorders: function () {
+        // Sub-rect rendering for borders to save iterations
+        const visibleW = this.canvas.width / this.camera.zoom;
+        const visibleH = this.canvas.height / this.camera.zoom;
+        const startX = Math.floor(this.camera.x - visibleW / 2);
+        const startY = Math.floor(this.camera.y - visibleH / 2);
+        const endX = startX + visibleW + 2;
+        const endY = startY + visibleH + 2;
+
         this.ctx.lineWidth = 0.5 / this.camera.zoom;
-        for (let y = sY; y < eY; y++) {
-            for (let x = sX; x < eX; x++) {
+        for (let y = startY; y < endY; y++) {
+            for (let x = startX; x < endX; x++) {
                 const wx = ((x % MapGenerator.width) + MapGenerator.width) % MapGenerator.width;
                 const wy = ((y % MapGenerator.height) + MapGenerator.height) % MapGenerator.height;
                 const idx = wy * MapGenerator.width + wx;
@@ -142,14 +191,15 @@ const Renderer = {
                 const r = wy * MapGenerator.width + ((wx + 1) % MapGenerator.width);
                 const d = ((wy + 1) % MapGenerator.height) * MapGenerator.width + wx;
 
-                this.ctx.strokeStyle = Empires.nations[nationId - 1].color;
                 if (Empires.territoryMap[r] !== nationId) {
+                    this.ctx.strokeStyle = Empires.nations[nationId - 1].color;
                     this.ctx.beginPath();
                     this.ctx.moveTo(x + 1, y);
                     this.ctx.lineTo(x + 1, y + 1);
                     this.ctx.stroke();
                 }
                 if (Empires.territoryMap[d] !== nationId) {
+                    this.ctx.strokeStyle = Empires.nations[nationId - 1].color;
                     this.ctx.beginPath();
                     this.ctx.moveTo(x, y + 1);
                     this.ctx.lineTo(x + 1, y + 1);
@@ -169,8 +219,6 @@ const Renderer = {
                 this.ctx.fillRect(city.x - size / 2, city.y - size / 2, size, size);
                 this.ctx.strokeRect(city.x - size / 2, city.y - size / 2, size, size);
             });
-
-            // Units
             nation.units.forEach(unit => {
                 this.ctx.fillStyle = "#fff";
                 this.ctx.beginPath();
