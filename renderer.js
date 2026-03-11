@@ -1,6 +1,9 @@
 const Renderer = {
     canvas: null,
     ctx: null,
+    offscreenCanvas: null,
+    offscreenCtx: null,
+    needsCacheUpdate: true,
     mapMode: 'political',
     camera: {
         x: 500,
@@ -36,6 +39,10 @@ const Renderer = {
     init: function () {
         this.canvas = document.getElementById('game-canvas');
         this.ctx = this.canvas.getContext('2d', { alpha: false });
+
+        this.offscreenCanvas = document.createElement('canvas');
+        this.offscreenCtx = this.offscreenCanvas.getContext('2d', { alpha: false });
+
         this.handleResize();
         window.addEventListener('resize', () => this.handleResize());
     },
@@ -45,6 +52,79 @@ const Renderer = {
         this.canvas.height = window.innerHeight;
     },
 
+    setMapMode: function (mode) {
+        this.mapMode = mode;
+        this.needsCacheUpdate = true;
+    },
+
+    updateCache: function () {
+        if (!MapGenerator.mapData) return;
+
+        this.offscreenCanvas.width = MapGenerator.width;
+        this.offscreenCanvas.height = MapGenerator.height;
+
+        const imgData = this.offscreenCtx.createImageData(MapGenerator.width, MapGenerator.height);
+        const data = imgData.data;
+
+        for (let i = 0; i < MapGenerator.mapData.length; i++) {
+            let colorHex = this.BiomeColors[MapGenerator.mapData[i]];
+
+            if (this.mapMode === 'resource') {
+                const res = MapGenerator.resourceData[i];
+                if (res > 0) colorHex = this.ResourceColors[res];
+            } else if (this.mapMode === 'military') {
+                const nationId = Empires.territoryMap[i];
+                if (nationId > 0) colorHex = Empires.nations[nationId - 1].color;
+            }
+
+            const r = parseInt(colorHex.slice(1, 3), 16);
+            const g = parseInt(colorHex.slice(3, 5), 16);
+            const b = parseInt(colorHex.slice(5, 7), 16);
+
+            const idx = i * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 255;
+        }
+
+        this.offscreenCtx.putImageData(imgData, 0, 0);
+
+        // Draw borders onto the cache to save per-frame logic
+        this.drawBordersToCache();
+
+        this.needsCacheUpdate = false;
+        console.log("Renderer Cache Updated (" + this.mapMode + ")");
+    },
+
+    drawBordersToCache: function () {
+        this.offscreenCtx.lineWidth = 1;
+        for (let y = 0; y < MapGenerator.height; y++) {
+            for (let x = 0; x < MapGenerator.width; x++) {
+                const idx = y * MapGenerator.width + x;
+                const nationId = Empires.territoryMap[idx];
+                if (nationId === 0) continue;
+
+                const right = y * MapGenerator.width + ((x + 1) % MapGenerator.width);
+                const down = ((y + 1) % MapGenerator.height) * MapGenerator.width + x;
+
+                this.offscreenCtx.strokeStyle = Empires.nations[nationId - 1].color;
+                if (Empires.territoryMap[right] !== nationId) {
+                    this.offscreenCtx.beginPath();
+                    this.offscreenCtx.moveTo(x + 1, y);
+                    this.offscreenCtx.lineTo(x + 1, y + 1);
+                    this.offscreenCtx.stroke();
+                }
+                if (Empires.territoryMap[down] !== nationId) {
+                    this.offscreenCtx.beginPath();
+                    this.offscreenCtx.moveTo(x, y + 1);
+                    this.offscreenCtx.lineTo(x + 1, y + 1);
+                    this.offscreenCtx.stroke();
+                }
+            }
+        }
+    },
+
     screenToWorld: function (sx, sy) {
         const x = (sx - this.canvas.width / 2) / this.camera.zoom + this.camera.x;
         const y = (sy - this.canvas.height / 2) / this.camera.zoom + this.camera.y;
@@ -52,6 +132,9 @@ const Renderer = {
     },
 
     draw: function () {
+        if (this.needsCacheUpdate) this.updateCache();
+
+        // Clear
         this.ctx.fillStyle = '#050a10';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
@@ -60,103 +143,41 @@ const Renderer = {
         this.ctx.scale(this.camera.zoom, this.camera.zoom);
         this.ctx.translate(-this.camera.x, -this.camera.y);
 
-        this.drawMap();
-        this.drawBorders();
+        // Draw cached map (Handles wrapping by drawing multiple times if needed)
+        // For simplicity, we draw the main one and its 8 neighbors for seamless panning
+        for (let ox = -1; ox <= 1; ox++) {
+            for (let oy = -1; oy <= 1; oy++) {
+                this.ctx.drawImage(this.offscreenCanvas, ox * MapGenerator.width, oy * MapGenerator.height);
+            }
+        }
+
         this.drawEntities();
 
         this.ctx.restore();
     },
 
-    drawMap: function () {
-        const tileSize = 1;
-        const visibleTilesX = Math.ceil(this.canvas.width / this.camera.zoom) + 2;
-        const visibleTilesY = Math.ceil(this.canvas.height / this.camera.zoom) + 2;
-
-        const startX = Math.floor(this.camera.x - visibleTilesX / 2);
-        const startY = Math.floor(this.camera.y - visibleTilesY / 2);
-
-        for (let y = startY; y < startY + visibleTilesY; y++) {
-            for (let x = startX; x < startX + visibleTilesX; x++) {
-                const wx = (x + MapGenerator.width) % MapGenerator.width;
-                const wy = (y + MapGenerator.height) % MapGenerator.height;
-                const idx = wy * MapGenerator.width + wx;
-
-                let color = this.BiomeColors[MapGenerator.mapData[idx]];
-
-                if (this.mapMode === 'resource') {
-                    const res = MapGenerator.resourceData[idx];
-                    if (res > 0) color = this.ResourceColors[res];
-                } else if (this.mapMode === 'military') {
-                    const nationId = Empires.territoryMap[idx];
-                    if (nationId > 0) color = Empires.nations[nationId - 1].color;
-                }
-
-                this.ctx.fillStyle = color;
-                this.ctx.fillRect(x, y, 1, 1);
-            }
-        }
-    },
-
-    drawBorders: function () {
-        if (this.camera.zoom < 0.5) return; // Hide borders when zoomed far out
-
-        const visibleTilesX = Math.ceil(this.canvas.width / this.camera.zoom) + 2;
-        const visibleTilesY = Math.ceil(this.canvas.height / this.camera.zoom) + 2;
-        const startX = Math.floor(this.camera.x - visibleTilesX / 2);
-        const startY = Math.floor(this.camera.y - visibleTilesY / 2);
-
-        this.ctx.lineWidth = 0.5 / this.camera.zoom;
-
-        for (let y = startY; y < startY + visibleTilesY; y++) {
-            for (let x = startX; x < startX + visibleTilesX; x++) {
-                const wx = (x + MapGenerator.width) % MapGenerator.width;
-                const wy = (y + MapGenerator.height) % MapGenerator.height;
-                const idx = wy * MapGenerator.width + wx;
-
-                const nationId = Empires.territoryMap[idx];
-                if (nationId === 0) continue;
-
-                // Check neighbors for border
-                const right = wy * MapGenerator.width + ((wx + 1) % MapGenerator.width);
-                const down = ((wy + 1) % MapGenerator.height) * MapGenerator.width + wx;
-
-                if (Empires.territoryMap[right] !== nationId) {
-                    this.ctx.strokeStyle = Empires.nations[nationId - 1].color;
-                    this.ctx.beginPath();
-                    this.ctx.moveTo(x + 1, y);
-                    this.ctx.lineTo(x + 1, y + 1);
-                    this.ctx.stroke();
-                }
-                if (Empires.territoryMap[down] !== nationId) {
-                    this.ctx.strokeStyle = Empires.nations[nationId - 1].color;
-                    this.ctx.beginPath();
-                    this.ctx.moveTo(x, y + 1);
-                    this.ctx.lineTo(x + 1, y + 1);
-                    this.ctx.stroke();
-                }
-            }
-        }
-    },
-
     drawEntities: function () {
         Empires.nations.forEach(nation => {
-            // Cities
+            // Cities (Locked to Pixel Grid)
             nation.cities.forEach(city => {
                 this.ctx.fillStyle = nation.color;
                 this.ctx.strokeStyle = "#fff";
-                this.ctx.lineWidth = 2 / this.camera.zoom;
+                this.ctx.lineWidth = Math.min(2, 2 / this.camera.zoom);
 
-                const size = 6 / this.camera.zoom;
-                this.ctx.fillRect(city.x - size / 2, city.y - size / 2, size, size);
-                this.ctx.strokeRect(city.x - size / 2, city.y - size / 2, size, size);
+                // Draw as a 5x5 block of pixels, aligned to grid
+                const size = 5;
+                const offset = Math.floor(size / 2);
+                this.ctx.fillRect(city.x - offset, city.y - offset, size, size);
+                this.ctx.strokeRect(city.x - offset, city.y - offset, size, size);
             });
 
             // Districts
             nation.districts.forEach(d => {
                 this.ctx.fillStyle = nation.color;
                 this.ctx.globalAlpha = 0.6;
-                const size = 3 / this.camera.zoom;
-                this.ctx.fillRect(d.x - size / 2, d.y - size / 2, size, size);
+                const size = 3;
+                const offset = Math.floor(size / 2);
+                this.ctx.fillRect(d.x - offset, d.y - offset, size, size);
                 this.ctx.globalAlpha = 1.0;
             });
 
@@ -164,7 +185,8 @@ const Renderer = {
             nation.units.forEach(unit => {
                 this.ctx.fillStyle = "#fff";
                 this.ctx.beginPath();
-                this.ctx.arc(unit.x, unit.y, 2 / this.camera.zoom, 0, Math.PI * 2);
+                // Radius also scaled but slightly larger for visibility
+                this.ctx.arc(unit.x, unit.y, 2, 0, Math.PI * 2);
                 this.ctx.fill();
             });
         });

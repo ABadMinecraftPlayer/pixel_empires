@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            if (typeof Renderer !== 'undefined') Renderer.mapMode = btn.getAttribute('data-mode');
+            if (typeof Renderer !== 'undefined') Renderer.setMapMode(btn.getAttribute('data-mode'));
         });
     });
 
