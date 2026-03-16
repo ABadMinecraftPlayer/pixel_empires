@@ -74,7 +74,7 @@ canvas {
 
 /* Title Screen */
 #title-screen {
-    background-image: linear-gradient(rgba(10, 12, 16, 0.7), rgba(10, 12, 16, 0.7)), url('pixel_empires_main_menu_bg_1773241536419.png');
+    background-image: linear-gradient(rgba(10, 12, 16, 0.7), rgba(10, 12, 16, 0.7));
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -324,4 +324,135 @@ canvas {
     to {
         opacity: 1;
     }
+}
+
+.eco-panel {
+    position: absolute;
+    top: 4.6rem;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 240px;
+    padding: 0.9rem 1rem;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    pointer-events: auto;
+}
+
+.eco-panel.hidden {
+    display: none;
+}
+
+.eco-panel-title {
+    font-family: var(--font-pixel);
+    font-size: 0.65rem;
+    color: var(--primary);
+    margin-bottom: 0.35rem;
+}
+
+.eco-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.72rem;
+    color: #fff;
+    user-select: none;
+    cursor: pointer;
+}
+
+.eco-option input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #7dd3fc;
+}
+
+.speed-controls {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.3rem 0.8rem;
+}
+
+.speed-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-family: var(--font-pixel);
+    font-size: 0.6rem;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+    transition: all 0.2s;
+}
+
+.speed-btn:hover {
+    color: var(--primary);
+}
+
+.speed-btn.active {
+    color: var(--primary);
+    text-shadow: 0 0 8px var(--primary);
+}
+
+.eco-metrics {
+    margin-top: 1rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.eco-metric-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.metric-label {
+    font-size: 0.6rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.metric-value {
+    font-family: var(--font-pixel);
+    font-size: 0.6rem;
+    color: var(--primary);
+}
+
+.eco-panel {
+    position: absolute;
+    top: 4.6rem;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 240px;
+    padding: 0.9rem 1rem;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    pointer-events: auto;
+}
+
+.eco-panel-title {
+    font-family: var(--font-pixel);
+    font-size: 0.65rem;
+    color: var(--primary);
+    margin-bottom: 0.35rem;
+}
+
+.eco-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.72rem;
+    color: #fff;
+    user-select: none;
+    cursor: pointer;
+}
+
+.eco-option input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #7dd3fc;
 }

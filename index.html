@@ -40,21 +40,41 @@
                 <div class="menu-buttons hidden glass" id="settings-menu" style="padding: 2rem; margin-top: 2rem;">
                     <h2 class="window-title" style="margin-bottom: 2rem;">WORLD CORE</h2>
                     <div class="setting-item">
-                        <label>Dimensions</label>
-                        <select id="map-size" class="pixel-select"
-                            style="background: rgba(0,0,0,0.5); color: #fff; border: 1px solid #fff; padding: 5px;">
-                            <option value="1000" selected>1000x1000</option>
-                            <option value="2000">2000x2000</option>
-                            <option value="4000">4000x4000</option>
+                        <label>Gen Mode:</label>
+                        <select id="gen-mode"
+                            style="width: 200px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid var(--primary); padding: 0.2rem;">
+                            <option value="realistic">Realistic (Tectonic)</option>
+                            <option value="perlin">Classic (Perlin Noise)</option>
                         </select>
+                        <div id="realistic-warning" style="font-size: 0.6rem; color: #ffab40; margin-top: 0.3rem;">
+                            ⚠️ Realistic mode runs a complex tectonic simulation and may take 30-60s at 4K.
+                        </div>
                     </div>
                     <div class="setting-item">
-                        <label>Complexity: <span id="scale-val">40</span></label>
-                        <input type="range" id="noise-scale" min="10" max="100" value="40" style="width: 200px;">
+                        <label>Continental Uplift: <span id="uplift-val">60%</span></label>
+                        <input type="range" id="continental-uplift" min="0" max="100" value="60" style="width: 200px;">
                     </div>
                     <div class="setting-item">
-                        <label>Avg Temperature: <span id="temp-val">10°C</span></label>
-                        <input type="range" id="global-temp" min="0" max="100" value="40" style="width: 200px;">
+                        <label>Global Sea Level: <span id="sea-level-val">50%</span></label>
+                        <input type="range" id="sea-level" min="0" max="100" value="50" style="width: 200px;">
+                    </div>
+                    <div class="setting-item">
+                        <label>Avg Temperature: <span id="temp-val">14°C</span></label>
+                        <input type="range" id="global-temp" min="0" max="100" value="48" style="width: 200px;">
+                    </div>
+                    <div class="setting-item">
+                        <label id="continent-label">Tectonic Plates: </label>
+                        <input type="number" id="continent-count" min="1" max="1000" value="3"
+                            style="width: 80px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid var(--primary); padding: 0.2rem; font-family: inherit;">
+                    </div>
+                    <div class="setting-item">
+                        <label>World Seed:</label>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <input type="text" id="world-seed" placeholder="Magic seed..."
+                                style="width: 140px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid var(--primary); padding: 0.2rem; font-family: inherit;">
+                            <button id="btn-random-seed" class="pixel-btn"
+                                style="font-size: 0.5rem; padding: 0.2rem 0.5rem;">RE-ROLL</button>
+                        </div>
                     </div>
                     <button id="btn-new-game" class="pixel-btn"
                         style="margin-top: 1rem; color: var(--primary);">INITIALIZE</button>
@@ -69,8 +89,8 @@
             <div class="top-bar">
                 <div class="empire-stats">
                     <div class="stat-item">
-                        <span class="stat-label">Temporal cycle</span>
-                        <span id="stat-year" class="stat-value">1000</span>
+                        <span class="stat-label">DATE</span>
+                        <span id="stat-date" class="stat-value">Year 1000, Jan 01</span>
                     </div>
                     <div class="stat-item">
                         <span class="stat-label">Imperial Credits</span>
@@ -81,7 +101,68 @@
                 <div class="map-modes glass">
                     <button class="mode-btn active" data-mode="political">POLITICAL</button>
                     <button class="mode-btn" data-mode="resource">RESOURCES</button>
+                    <button class="mode-btn" data-mode="eco">ECOLOGICAL</button>
                     <button class="mode-btn" data-mode="military">MILITARY</button>
+                </div>
+
+                <div class="speed-controls glass">
+                    <button class="speed-btn" data-speed="0">PAUSE</button>
+                    <button class="speed-btn active" data-speed="1">1x</button>
+                    <button class="speed-btn" data-speed="2">2x</button>
+                    <button class="speed-btn" data-speed="5">5x</button>
+                    <button class="speed-btn" data-speed="10">10x</button>
+                </div>
+
+                <div id="eco-panel" class="eco-panel glass hidden">
+                    <div class="eco-panel-title">ECOLOGICAL LAYERS</div>
+
+                    <label class="eco-option">
+                        <input type="checkbox" id="eco-biomes" checked>
+                        <span>Biomes</span>
+                    </label>
+
+                    <label class="eco-option">
+                        <input type="checkbox" id="eco-elevation">
+                        <span>Elevation</span>
+                    </label>
+
+                    <label class="eco-option">
+                        <input type="checkbox" id="eco-precip">
+                        <span>Avg Precipitation / Year</span>
+                    </label>
+
+                    <label class="eco-option">
+                        <input type="checkbox" id="eco-temp">
+                        <span>Temperature</span>
+                    </label>
+
+                    <label class="eco-option">
+                        <input type="checkbox" id="eco-plates">
+                        <span>Tectonic Plates</span>
+                    </label>
+
+                    <div id="eco-metrics" class="eco-metrics">
+                        <div class="eco-metric-item">
+                            <span class="metric-label">Wind Speed</span>
+                            <span id="val-wind" class="metric-value">0.0 m/s</span>
+                        </div>
+                        <div class="eco-metric-item">
+                            <span class="metric-label">Avg. Precipitation / Year</span>
+                            <span id="val-precip" class="metric-value">0 mm/year</span>
+                        </div>
+                        <div class="eco-metric-item">
+                            <span class="metric-label">Avg. Moisture / Year</span>
+                            <span id="val-moisture" class="metric-value">0%</span>
+                        </div>
+                        <div class="eco-metric-item">
+                            <span class="metric-label">Elevation</span>
+                            <span id="val-elev" class="metric-value">0 m</span>
+                        </div>
+                        <div class="eco-metric-item">
+                            <span class="metric-label">Temperature</span>
+                            <span id="val-temp" class="metric-value">0°C</span>
+                        </div>
+                    </div>
                 </div>
 
                 <button id="btn-menu" class="pixel-btn" style="font-size: 0.6rem; padding: 0.5rem 1rem;">SYS

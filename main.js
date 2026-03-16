@@ -11,11 +11,100 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnBackSettings = document.getElementById('btn-back-settings');
     const btnMenu = document.getElementById('btn-menu');
 
-    const mapSizeInput = document.getElementById('map-size');
-    const noiseScaleInput = document.getElementById('noise-scale');
+    const continentalUpliftInput = document.getElementById('continental-uplift');
+    const seaLevelInput = document.getElementById('sea-level');
+    const upliftVal = document.getElementById('uplift-val');
+    const seaLevelVal = document.getElementById('sea-level-val');
+
+    const noiseScaleInput = null; // Replaced
     const globalTempInput = document.getElementById('global-temp');
-    const scaleVal = document.getElementById('scale-val');
+    const scaleVal = null; // Replaced
     const tempVal = document.getElementById('temp-val');
+    const continentCountInput = document.getElementById('continent-count');
+    const worldSeedInput = document.getElementById('world-seed');
+    const btnRandomSeed = document.getElementById('btn-random-seed');
+
+    const ecoPanel = document.getElementById('eco-panel');
+    const ecoBiomes = document.getElementById('eco-biomes');
+    const ecoElevation = document.getElementById('eco-elevation');
+    const ecoPrecip = document.getElementById('eco-precip');
+    const ecoTemp = document.getElementById('eco-temp');
+    const ecoPlates = document.getElementById('eco-plates');
+
+    let isPlaying = false;
+    let gameSpeed = 1;
+    let gameTime = {
+        days: 1,
+        month: 0,
+        year: 1000,
+        timer: 0
+    };
+
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    // --- GUI Event Listeners ---
+
+    function updateSeedFromUI() {
+        const base = (worldSeedInput.value || "WORLD").split('#')[0];
+        const plates = continentCountInput.value;
+        const temp = globalTempInput.value;
+        const uplift = continentalUpliftInput.value;
+        const sea = seaLevelInput.value;
+        worldSeedInput.value = `${base}#${plates}-${temp}-${uplift}-${sea}`;
+    }
+
+    continentalUpliftInput?.addEventListener('input', (e) => {
+        upliftVal.textContent = e.target.value + "%";
+        updateSeedFromUI();
+    });
+    seaLevelInput?.addEventListener('input', (e) => {
+        seaLevelVal.textContent = e.target.value + "%";
+        updateSeedFromUI();
+    });
+    globalTempInput?.addEventListener('input', (e) => {
+        const v = parseInt(e.target.value);
+        const celsius = Math.round(-20 + (v / 100) * 70);
+        tempVal.textContent = celsius + "°C";
+        updateSeedFromUI();
+    });
+    continentCountInput?.addEventListener('input', () => updateSeedFromUI());
+
+    worldSeedInput?.addEventListener('input', (e) => {
+        // SMART PARSER: Sync all inputs if seed suffix changes (#Plates-Temp-Uplift-Sea)
+        const parts = e.target.value.split('#');
+        if (parts.length > 1) {
+            const params = parts[1].split('-');
+            if (params.length >= 1) continentCountInput.value = params[0];
+            if (params.length >= 2) {
+                globalTempInput.value = params[1];
+                const v = parseInt(params[1]);
+                const celsius = Math.round(-20 + (v / 100) * 70);
+                tempVal.textContent = celsius + "°C";
+            }
+            if (params.length >= 3) {
+                continentalUpliftInput.value = params[2];
+                upliftVal.textContent = params[2] + "%";
+            }
+            if (params.length >= 4) {
+                seaLevelInput.value = params[3];
+                seaLevelVal.textContent = params[3] + "%";
+            }
+        }
+    });
+
+    btnRandomSeed?.addEventListener('click', () => {
+        const base = Math.random().toString(36).substring(2, 10).toUpperCase();
+        const plates = continentCountInput.value;
+        const temp = globalTempInput.value;
+        const uplift = continentalUpliftInput.value;
+        const sea = seaLevelInput.value;
+        worldSeedInput.value = `${base}#${plates}-${temp}-${uplift}-${sea}`;
+    });
+
+    // Initialize seed
+    if (worldSeedInput && !worldSeedInput.value) {
+        btnRandomSeed.click();
+    }
 
     const zoneR = document.getElementById('zone-r');
     const zoneC = document.getElementById('zone-c');
@@ -24,16 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cVal = document.getElementById('c-val');
     const iVal = document.getElementById('i-val');
 
-    let isPlaying = false;
     let buildMode = false;
-
-    // --- GUI Event Listeners ---
-    noiseScaleInput?.addEventListener('input', (e) => scaleVal.textContent = e.target.value);
-    globalTempInput?.addEventListener('input', (e) => {
-        const v = parseInt(e.target.value);
-        const celsius = Math.round(-20 + (v / 100) * 70);
-        tempVal.textContent = celsius + "°C";
-    });
 
     // Zoning Sliders
     [zoneR, zoneC, zoneI].forEach(s => {
@@ -48,6 +128,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 iVal.textContent = zoneI.value + "%";
             }
         });
+    });
+
+    const genModeSelect = document.getElementById('gen-mode');
+    const continentLabel = document.getElementById('continent-label');
+    const realisticWarning = document.getElementById('realistic-warning');
+
+    genModeSelect?.addEventListener('change', (e) => {
+        const mode = e.target.value;
+        if (mode === 'realistic') {
+            continentLabel.innerHTML = `Tectonic Plates: `;
+            realisticWarning.classList.remove('hidden');
+        } else {
+            continentLabel.innerHTML = `Continents: `;
+            realisticWarning.classList.add('hidden');
+        }
     });
 
     btnNewGameMenu?.addEventListener('click', () => {
@@ -74,7 +169,35 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            if (typeof Renderer !== 'undefined') Renderer.mapMode = btn.getAttribute('data-mode');
+
+            const mode = btn.getAttribute('data-mode');
+            if (typeof Renderer !== 'undefined') Renderer.setMapMode(mode);
+
+            // Toggle ECO panel
+            if (mode === 'eco') {
+                ecoPanel.classList.remove('hidden');
+            } else {
+                ecoPanel.classList.add('hidden');
+            }
+        });
+    });
+
+    // Speed Controls
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            gameSpeed = parseInt(btn.getAttribute('data-speed'));
+        });
+    });
+
+    // Hook up ECO panel checkboxes
+    [ecoBiomes, ecoElevation, ecoPrecip, ecoTemp, ecoPlates].forEach(cb => {
+        cb?.addEventListener('change', (e) => {
+            const id = e.target.id.replace('eco-', '');
+            if (typeof Renderer !== 'undefined') {
+                Renderer.setEcoLayer(id, e.target.checked);
+            }
         });
     });
 
@@ -215,12 +338,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
         loadingOverlay.classList.remove('hidden');
 
-        const mapSize = parseInt(mapSizeInput.value);
+        const mapWidth = 3840;
+        const mapHeight = 2160;
+
+        const genModeInput = document.getElementById('gen-mode');
+
+        // SMART PARSER for final generation parameters
+        const seedValue = worldSeedInput.value || "WORLD";
+        const seedParts = seedValue.split('#');
+        const seedBase = seedParts[0];
+
+        // Default values from UI
+        let tectonicPlates = parseInt(continentCountInput.value);
+        let globalTemp = parseInt(globalTempInput.value) / 100;
+        let continentalUplift = parseInt(continentalUpliftInput.value) / 100;
+        let seaLevel = parseInt(seaLevelInput.value) / 100;
+
+        // Override from seed if present
+        if (seedParts.length > 1) {
+            const params = seedParts[1].split('-');
+            if (params.length >= 1) tectonicPlates = parseInt(params[0]);
+            if (params.length >= 2) globalTemp = parseInt(params[1]) / 100;
+            if (params.length >= 3) continentalUplift = parseInt(params[2]) / 100;
+            if (params.length >= 4) seaLevel = parseInt(params[3]) / 100;
+        }
+
         const mapSettings = {
-            width: mapSize,
-            height: mapSize,
-            noiseScale: parseFloat(noiseScaleInput.value),
-            globalTemp: parseInt(globalTempInput.value) / 100
+            width: mapWidth,
+            height: mapHeight,
+            globalTemp: globalTemp,
+            continentCount: tectonicPlates,
+            continentalUplift: continentalUplift,
+            seaLevel: seaLevel,
+            genMode: genModeInput.value || 'realistic',
+            seed: seedBase
         };
 
         if (typeof Renderer !== 'undefined') Renderer.init();
@@ -232,6 +383,14 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        if (typeof Renderer !== 'undefined') {
+            Renderer.calculateMinZoom();
+            Renderer.camera.x = MapGenerator.width / 2;
+            Renderer.camera.y = MapGenerator.height / 2;
+            Renderer.camera.zoom = Renderer.camera.minZoom;
+            Renderer.needsCacheUpdate = true;
+        }
+
         if (typeof Empires !== 'undefined') {
             Empires.init();
             Empires.selectedNation = Empires.nations[0];
@@ -240,6 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
         loadingOverlay.classList.add('hidden');
         inGameUI.classList.remove('hidden');
         isPlaying = true;
+        updateTimeDisplay();
         requestAnimationFrame(gameLoop);
     }
 
@@ -250,13 +410,87 @@ document.addEventListener('DOMContentLoaded', () => {
         lastTime = timestamp;
 
         if (typeof Empires !== 'undefined') {
-            Empires.update(deltaTime);
+            Empires.update(deltaTime * gameSpeed);
             const goldStat = document.getElementById('stat-gold');
             if (goldStat && Empires.nations[0]) {
                 goldStat.textContent = Math.floor(Empires.nations[0].resources.gold).toLocaleString();
             }
         }
-        if (typeof Renderer !== 'undefined') Renderer.draw();
+
+        // --- Temporal Cycle (1s = 1 day) ---
+        if (gameSpeed > 0) {
+            gameTime.timer += deltaTime * gameSpeed;
+            if (gameTime.timer >= 1000) {
+                const daysPassed = Math.floor(gameTime.timer / 1000);
+                gameTime.timer %= 1000;
+
+                for (let i = 0; i < daysPassed; i++) {
+                    gameTime.days++;
+                    if (gameTime.days > 30) { // Simple 30-day months
+                        gameTime.days = 1;
+                        gameTime.month++;
+                        if (gameTime.month >= 12) {
+                            gameTime.month = 0;
+                            gameTime.year++;
+                        }
+                    }
+                    // Update average moisture daily
+                    if (typeof MapGenerator !== 'undefined' && MapGenerator.avgMoistureData) {
+                        MapGenerator.updateAverageMoisture();
+                    }
+                }
+                updateTimeDisplay();
+            }
+        }
+
+        if (typeof MapGenerator !== 'undefined' && MapGenerator.mapData) {
+            // MapGenerator.updateEcologicalSimulation(deltaTime * gameSpeed);
+            updateEcoMetrics();
+        }
+        if (typeof Renderer !== 'undefined') {
+            Renderer.updateCamera(deltaTime);
+            Renderer.draw();
+        }
         requestAnimationFrame(gameLoop);
+    }
+
+    function updateEcoMetrics() {
+        if (typeof Renderer === 'undefined' || typeof MapGenerator === 'undefined' || !MapGenerator.mapData) return;
+        const ecoPanel = document.getElementById('eco-panel');
+        if (ecoPanel.classList.contains('hidden')) return;
+
+        // Get world metrics at camera center
+        const worldPos = { x: Renderer.camera.x, y: Renderer.camera.y };
+        const idx = Math.floor(worldPos.y) * MapGenerator.width + Math.floor(worldPos.x);
+
+        if (idx >= 0 && idx < MapGenerator.mapData.length) {
+            const windX = MapGenerator.windX ? MapGenerator.windX[idx] : 0;
+            const windY = MapGenerator.windY ? MapGenerator.windY[idx] : 0;
+            const windSpeed = Math.sqrt(windX * windX + windY * windY) * 10;
+            const rawQ = MapGenerator.moistureData ? MapGenerator.moistureData[idx] : 0;
+            const rawT = MapGenerator.tempData ? MapGenerator.tempData[idx] : 0;
+
+            // Physical Relative Humidity: Must match mapGenerator's physics
+            const qSat = Math.exp(rawT * 2.2) * 0.22;
+            const relHumidity = Math.min(1.0, rawQ / (qSat + 0.0001));
+
+            // rainData is now stored internally as mm/year
+            const precip = MapGenerator.rainData ? Math.round(MapGenerator.rainData[idx]) : 0;
+            const rawElev = MapGenerator.elevData ? MapGenerator.elevData[idx] : 0;
+            const sl = MapGenerator.SEA_LEVEL;
+            const displayElev = (rawElev - sl) * 8848;
+            const displayTemp = rawT * 70 - 20;
+
+            document.getElementById('val-wind').textContent = windSpeed.toFixed(1) + " m/s";
+            document.getElementById('val-moisture').textContent = Math.round(relHumidity * 100) + "%";
+            document.getElementById('val-precip').textContent = precip + " mm/year";
+            document.getElementById('val-elev').textContent = Math.round(displayElev) + " m";
+            document.getElementById('val-temp').textContent = Math.round(displayTemp) + "°C";
+        }
+    }
+
+    function updateTimeDisplay() {
+        const dateStr = `Year ${gameTime.year}, ${months[gameTime.month]} ${gameTime.days.toString().padStart(2, '0')}`;
+        document.getElementById('stat-date').textContent = dateStr;
     }
 });

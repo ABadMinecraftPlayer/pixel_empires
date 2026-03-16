@@ -43,14 +43,34 @@ const Empires = {
     },
 
     claimTerritory: function (nation, centerX, centerY, radius) {
+        // Cache for noise sampling
+        const seed = radius * 31 + nation.id * 17;
+
         for (let dy = -radius; dy <= radius; dy++) {
             for (let dx = -radius; dx <= radius; dx++) {
-                if (dx * dx + dy * dy <= radius * radius) {
-                    const x = (centerX + dx + MapGenerator.width) % MapGenerator.width;
-                    const y = (centerY + dy + MapGenerator.height) % MapGenerator.height;
-                    const idx = y * MapGenerator.width + x;
+                const rx = centerX + dx;
+                const ry = centerY + dy;
 
-                    // Claim if neutral or if we have priority (simplified)
+                // Bounds check
+                if (rx < 0 || rx >= MapGenerator.width || ry < 0 || ry >= MapGenerator.height) continue;
+                const idx = ry * MapGenerator.width + rx;
+
+                // Simple radius check first
+                const distSq = dx * dx + dy * dy;
+                if (distSq > radius * radius) continue;
+
+                // ── Organic Warp + Terrain Resistance ─────────
+                // Use noise to perturb the expansion edge
+                Noise.seed = seed;
+                const warp = Noise.get2D(rx, ry, radius > 15 ? 10 : 5, 2, MapGenerator.width, MapGenerator.height) * 0.4;
+
+                // Terrain resistance: hard to cross mountains or water
+                const elev = MapGenerator.elevData[idx];
+                const res = MapGenerator.mapData[idx] === MapGenerator.Biomes.OCEAN ? 3.0 : (elev > 0.75 ? 2.5 : 1.0);
+
+                // Effective distance
+                if (Math.sqrt(distSq) * res + warp * radius < radius) {
+                    // Claim if neutral
                     if (this.territoryMap[idx] === 0) {
                         this.territoryMap[idx] = nation.id;
                     }
@@ -107,7 +127,7 @@ class Nation {
             const idx = dist.y * MapGenerator.width + dist.x;
             const res = MapGenerator.resourceData[idx];
             if (res > 0) {
-                const keys = ["none", "food", "iron", "timber", "gold", "oil", "rare"];
+                const keys = ["none", "food", "iron", "timber", "gold", "oil", "rare", "coal"];
                 this.resources[keys[res]] += 10 * (dt / 1000); // Booster resource extraction
             }
         });
